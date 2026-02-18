@@ -142,7 +142,6 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
                     <span id="modal-change" class="text-success fw-bold">₱0.00</span>
                 </div>
 
-                <!-- NOTE: Class here is 'btn-pay' -->
                 <button class="btn-pay mt-0" onclick="processPayment()">Confirm & Print</button>
             </div>
         </div>
@@ -301,7 +300,7 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
             document.getElementById('modal-change').innerText = `₱${change.toFixed(2)}`;
         }
 
-        // --- FIXED PROCESS PAYMENT ---
+        // --- FIXED PROCESS PAYMENT (ETO ANG MAY BINAGO) ---
         function processPayment() {
             const total = parseFloat(document.getElementById('modal-total').innerText.replace('₱', ''));
             const tendered = parseFloat(document.getElementById('amount-tendered').value) || 0;
@@ -309,7 +308,7 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
 
             if (tendered < total) return alert("Insufficient Cash!");
 
-            // FIX: Changed selector from .btn-primary to .btn-pay to match HTML
+            // 1. Selector Fix
             const btn = document.querySelector('#paymentModal .btn-pay');
             const originalText = btn.innerText;
             btn.disabled = true;
@@ -331,8 +330,7 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
                         }));
                     }
                     
-                    // --- THERMAL RECEIPT GENERATION ---
-                    // Generate Items HTML
+                    // 2. Receipt Generation Fix (No document.getElementById failures)
                     let itemsHtml = '';
                     cart.forEach(i => {
                         itemsHtml += `
@@ -342,7 +340,7 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
                         </div>`;
                     });
 
-                    // Inject Complete HTML for Printing
+                    // Build the ENTIRE HTML string at once
                     document.getElementById('receipt-print').innerHTML = `
                         <h3>CAFETERIA POS</h3>
                         <p>${new Date().toLocaleString()}</p>
@@ -360,6 +358,7 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
 
                     pModal.hide();
                     
+                    // Delay slightly for print dialog
                     setTimeout(() => { 
                         window.print(); 
                         location.reload(); 
@@ -372,7 +371,7 @@ $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC);
             })
             .catch(err => {
                 console.error(err);
-                alert("Server Error");
+                alert("Server Error (Check Console)");
                 btn.disabled = false;
                 btn.innerText = originalText;
             });

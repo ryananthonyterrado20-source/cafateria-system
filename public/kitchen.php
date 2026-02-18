@@ -40,6 +40,11 @@ $history_orders = $history_stmt->fetchAll(PDO::FETCH_ASSOC);
     <title>Kitchen Monitor</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="css/kitchen.css">
+    <style>
+        .conn-status { position: fixed; bottom: 10px; right: 10px; font-size: 0.8rem; color: #aaa; }
+        .dot { height: 10px; width: 10px; background-color: red; border-radius: 50%; display: inline-block; margin-right: 5px; }
+        .online { background-color: #2ecc71; }
+    </style>
 </head>
 <body>
     <div class="kitchen-header">
@@ -64,18 +69,14 @@ $history_orders = $history_stmt->fetchAll(PDO::FETCH_ASSOC);
                 <?php foreach($active_orders as $order): ?>
                 <div class="kitchen-card status-<?= $order['status'] ?>" id="order-<?= $order['id'] ?>">
                     <div class="card-header">
-                        <div>
-                            <span class="order-num"><?= $order['order_number'] ?></span>
-                        </div>
+                        <div><span class="order-num"><?= $order['order_number'] ?></span></div>
                         <span class="badge <?= ($order['order_type'] === 'Take Out') ? 'badge-takeout' : 'badge-dinein' ?>">
                             <?= strtoupper($order['order_type']) ?>
                         </span>
                     </div>
                     <div class="card-body">
                         <small class="text-muted d-block mb-3">Time: <?= date('h:i A', strtotime($order['created_at'])) ?></small>
-                        <div class="items-list">
-                            <?= $order['item_details'] ?>
-                        </div>
+                        <div class="items-list"><?= $order['item_details'] ?></div>
                     </div>
                     <div class="card-footer">
                         <?php if($order['status'] == 'pending'): ?>
@@ -96,14 +97,7 @@ $history_orders = $history_stmt->fetchAll(PDO::FETCH_ASSOC);
             <div class="container">
                 <div class="card border-0 shadow-sm p-3">
                     <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Order #</th>
-                                <th>Type</th>
-                                <th>Items</th>
-                                <th>Total</th>
-                            </tr>
-                        </thead>
+                        <thead><tr><th>Order #</th><th>Type</th><th>Items</th><th>Total</th></tr></thead>
                         <tbody>
                             <?php foreach($history_orders as $h): ?>
                             <tr>
@@ -120,18 +114,39 @@ $history_orders = $history_stmt->fetchAll(PDO::FETCH_ASSOC);
         </div>
     </div>
 
+    <div class="conn-status">
+        <span id="ws-dot" class="dot"></span> <span id="ws-text">Disconnected</span>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        const wsProtocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
-        const wsHost = window.location.hostname;
-        const conn = new WebSocket(wsProtocol + wsHost + ':8080');
+        let conn = null;
 
-        conn.onmessage = function(e) {
-            const data = JSON.parse(e.data);
-            if (data.type === 'NEW_ORDER' || data.type === 'STATUS_UPDATE' || data.type === 'VOID_ORDER') {
-                location.reload();
-            }
-        };
+        function connectWebSocket() {
+            const wsProtocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+            const wsHost = window.location.hostname;
+            conn = new WebSocket(wsProtocol + wsHost + ':8080');
+
+            conn.onopen = function() {
+                document.getElementById('ws-dot').classList.add('online');
+                document.getElementById('ws-text').innerText = "Realtime Active";
+            };
+
+            conn.onmessage = function(e) {
+                const data = JSON.parse(e.data);
+                if (data.type === 'NEW_ORDER' || data.type === 'STATUS_UPDATE' || data.type === 'VOID_ORDER') {
+                    location.reload();
+                }
+            };
+
+            conn.onclose = function() {
+                document.getElementById('ws-dot').classList.remove('online');
+                document.getElementById('ws-text').innerText = "Disconnected (Retrying...)";
+                setTimeout(connectWebSocket, 3000);
+            };
+        }
+
+        connectWebSocket();
 
         function updateStatus(id, status) {
             fetch('update_status.php', {
@@ -142,7 +157,9 @@ $history_orders = $history_stmt->fetchAll(PDO::FETCH_ASSOC);
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
-                    conn.send(JSON.stringify({ type: 'STATUS_UPDATE', order_id: id, status: status }));
+                    if (conn.readyState === WebSocket.OPEN) {
+                        conn.send(JSON.stringify({ type: 'STATUS_UPDATE', order_id: id, status: status }));
+                    }
                     location.reload();
                 }
             });
